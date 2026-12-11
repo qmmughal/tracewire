@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from importlib import resources
 from pathlib import Path
 
 import yaml
@@ -28,3 +29,23 @@ def test_action_yml_valid_and_safe() -> None:
         assert not re.search(r"\$\{\{\s*inputs\.", run_script), (
             "avoid interpolating inputs directly in run scripts; pass via env:"
         )
+
+
+def test_ci_workflow_valid() -> None:
+    ci_path = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml"
+    doc = yaml.safe_load(ci_path.read_text(encoding="utf-8"))
+    assert {"test", "lint", "dogfood"} <= set(doc["jobs"])
+
+
+def test_package_data_present() -> None:
+    pkg = resources.files("tracewire")
+    assert (pkg / "py.typed").is_file()
+    assert (pkg / "reporters" / "templates" / "report.html").is_file()
+    rule_files = {entry.name for entry in (pkg / "rules").iterdir()}
+    assert {
+        "hidden_text.yaml",
+        "rules_files.yaml",
+        "ai_inventory.yaml",
+        "secrets.yaml",
+        "injection.yaml",
+    } <= rule_files

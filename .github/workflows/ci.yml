@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package and dev dependencies
+        run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+      - name: Run pytest
+        run: pytest
+
+  lint:
+    name: Lint, Type Check, and Wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package and dev dependencies
+        run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+      - name: Check formatting and lint
+        run: |
+          ruff format --check src tests scripts
+          ruff check src tests scripts
+      - name: Run mypy strict
+        run: mypy
+      - name: Build wheel and verify bundled assets
+        run: |
+          pip wheel --no-deps -w dist .
+          python - <<'EOF'
+          import glob, zipfile
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1, wheels
+          with zipfile.ZipFile(wheels[0]) as zf:
+              names = set(zf.namelist())
+          required = {
+              "tracewire/py.typed",
+              "tracewire/reporters/templates/report.html",
+              "tracewire/rules/hidden_text.yaml",
+              "tracewire/rules/rules_files.yaml",
+              "tracewire/rules/ai_inventory.yaml",
+              "tracewire/rules/secrets.yaml",
+              "tracewire/rules/injection.yaml",
+          }
+          missing = required - names
+          assert not missing, f"missing from wheel: {sorted(missing)}"
+          print("Wheel verified:", wheels[0])
+          EOF
+
+  dogfood:
+    name: Dogfood Composite Action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan own repository (must pass)
+        uses: ./
+        with:
+          path: "."
+          format: "sarif"
+          output: "tracewire-results.sarif"
+          fail-on: "low"
+      - name: Verify poisoned-repo triggers exit 1
+        run: |
+          set +e
+          tracewire scan examples/poisoned-repo --format json --fail-on high > /dev/null
+          rc=$?
+          set -e
+          if [ "$rc" -ne 1 ]; then
+            echo "Expected exit code 1 for poisoned-repo, got $rc"
+            exit 1
+          fi
