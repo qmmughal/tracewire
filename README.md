@@ -37,8 +37,8 @@ pip install tracewire
 For local development from source:
 
 ```bash
-git clone https://github.com/qmmughal/ai-tracewire.git
-cd ai-tracewire
+git clone https://github.com/qmmughal/tracewire.git
+cd tracewire
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
@@ -181,7 +181,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run tracewire
-        uses: qmmughal/ai-tracewire@v0.1.0
+        uses: qmmughal/tracewire@v0.1.0
         with:
           path: "."
           format: "sarif"

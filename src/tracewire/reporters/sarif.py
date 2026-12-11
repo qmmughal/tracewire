@@ -12,7 +12,7 @@ from tracewire.core.rules import Rule
 SARIF_SCHEMA = (
     "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json"
 )
-TOOL_URI = "https://github.com/qmmughal/ai-tracewire"
+TOOL_URI = "https://github.com/qmmughal/tracewire"
 
 _LEVEL: dict[Severity, str] = {
     Severity.CRITICAL: "error",

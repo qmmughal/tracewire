@@ -42,8 +42,8 @@ dev = ["pytest>=8", "mypy>=1.10", "ruff>=0.5", "types-PyYAML"]
 tracewire = "tracewire.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/qmmughal/ai-tracewire"
-Issues = "https://github.com/qmmughal/ai-tracewire/issues"
+Homepage = "https://github.com/qmmughal/tracewire"
+Issues = "https://github.com/qmmughal/tracewire/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tracewire"]
