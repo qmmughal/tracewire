@@ -52,6 +52,7 @@ packages = ["src/tracewire"]
 include = ["src", "tests", "examples", "README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md"]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-q"
 

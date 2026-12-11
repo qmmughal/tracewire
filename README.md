@@ -6,6 +6,8 @@ Local-first CLI that scans code repositories to build an **AI Bill of Materials 
 - **Multi-language AST parsing** via `tree-sitter` for Python, C#, JavaScript, and TypeScript/TSX, plus package manifests and MCP server configs.
 - **Data-driven YAML rules** in `src/tracewire/rules/` (or your own `--rules-dir`) with explicit `confidence` and `false_positive_risk` metadata.
 
+![tracewire CLI demo](docs/assets/tracewire-demo.gif)
+
 ---
 
 ## The problem
@@ -250,4 +252,4 @@ rules:
 
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
+Apache-2.0 — see [LICENSE](LICENSE). For the v0.1.0 security and engineering verification summary, see the [Audit Report](docs/AUDIT_REPORT.md).
