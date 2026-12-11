@@ -19,6 +19,8 @@ ruff format --check src tests scripts
 mypy
 ```
 
+Every `pytest` run automatically generates `reports/test-report.html`, `reports/test-report.json`, and `reports/test-report.md` (even when tests fail). Override the destination with `--report-dir DIR` or skip with `--no-test-report`.
+
 ## Architecture overview
 
 - `src/tracewire/core/` — shared `Finding` model (`finding.py`), YAML rule loader (`rules.py`), streaming repo walker (`walker.py`), lazy `SourceFile`, secret/invisible-char redaction (`redact.py`), inline suppressions (`suppress.py`), and scan orchestration (`engine.py`).

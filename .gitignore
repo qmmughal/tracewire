@@ -16,7 +16,8 @@ build/
 .coverage
 htmlcov/
 
-# Generated scan reports
+# Generated scan and test reports
 tracewire-results.sarif
 *.sarif
 *.cdx.json
+reports/

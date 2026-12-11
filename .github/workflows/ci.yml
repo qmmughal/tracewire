@@ -25,6 +25,18 @@ jobs:
         run: python -m pip install --upgrade pip && pip install -e ".[dev]"
       - name: Run pytest
         run: pytest
+      - name: Publish test report summary
+        if: always()
+        run: |
+          if [ -f reports/test-report.md ]; then
+            cat reports/test-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-py${{ matrix.python-version }}
+          path: reports/
 
   lint:
     name: Lint, Type Check, and Wheel
@@ -77,6 +89,12 @@ jobs:
           format: "sarif"
           output: "tracewire-results.sarif"
           fail-on: "low"
+      - name: Upload dogfood SARIF report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dogfood-sarif
+          path: tracewire-results.sarif
       - name: Verify poisoned-repo triggers exit 1
         run: |
           set +e
