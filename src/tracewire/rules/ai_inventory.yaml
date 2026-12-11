@@ -1,0 +1,203 @@
+# AI-BOM inventory rules.
+#
+# All inventory rules have severity `info` and emit into the CycloneDX 1.6 ML-BOM
+# as well as JSON/SARIF/HTML reports. Contributors can add new providers or model
+# families here without modifying Python code.
+#
+# Supported `data` keys:
+#   provider:              canonical provider key (e.g. openai, anthropic, aws_bedrock)
+#   imports:               module/namespace prefixes matched on import/using statements
+#   import_names:          {module: [name, ...]} matched on `from <module> import <name>`
+#   packages:              ["<ecosystem>:<pattern>", ...] matched against manifests
+#   clients:               constructor or call names (exact callee or terminal attribute)
+#   conditional_clients:   clients matched only when this rule already saw an import in the file
+#   conditional_calls:     [{callee: "...", arg_contains: "..."}]
+#   model_patterns:        regexes applied to extracted string literals
+#   model_requires_signal: if true, un-tagged model strings require a provider import/call in file
+#   endpoint_patterns:     regexes for provider endpoint URLs in strings
+#   mcp_configs:           filenames parsed structurally as MCP server config files
+
+rules:
+  - id: TW-INV-001
+    scanner: ai_inventory
+    name: OpenAI integration
+    severity: info
+    confidence: 0.9
+    false_positive_risk: low
+    false_positive_notes: >
+      Explicit OpenAI SDK imports, packages, client constructors, or model IDs.
+    description: Detects OpenAI SDK usage, package dependencies, clients, and model IDs.
+    remediation: Verify the integration is approved in your AI inventory and keys come from env/vault.
+    data:
+      provider: openai
+      imports: ["openai", "OpenAI"]
+      packages: ["pypi:openai", "npm:openai", "nuget:OpenAI"]
+      clients: ["OpenAI", "AsyncOpenAI", "OpenAIClient"]
+      model_patterns:
+        - '\b(gpt-4o(?:-[\w.-]+)?|gpt-4(?:\.\d+)?(?:-[\w.-]+)?|gpt-3\.5-turbo(?:-[\w.-]+)?|gpt-5(?:-[\w.-]+)?|o[134](?:-mini|-preview|-pro)?|text-embedding-3-(?:small|large)|whisper-1|dall-e-[23])\b'
+
+  - id: TW-INV-002
+    scanner: ai_inventory
+    name: Anthropic integration
+    severity: info
+    confidence: 0.9
+    false_positive_risk: low
+    false_positive_notes: >
+      Explicit Anthropic SDK imports, packages, client constructors, or Claude model IDs.
+    description: Detects Anthropic SDK usage, package dependencies, clients, and Claude model IDs.
+    remediation: Verify the integration is approved in your AI inventory and keys come from env/vault.
+    data:
+      provider: anthropic
+      imports: ["anthropic", "@anthropic-ai/sdk", "Anthropic.SDK"]
+      packages: ["pypi:anthropic", "npm:@anthropic-ai/sdk", "nuget:Anthropic.SDK"]
+      clients: ["Anthropic", "AsyncAnthropic", "AnthropicBedrock", "AnthropicVertex"]
+      model_patterns:
+        - '(?<![.\w])claude-(?:opus|sonnet|haiku|3(?:-[57])?-[a-z]+|instant)(?:-[\w.-]+)?\b'
+
+  - id: TW-INV-003
+    scanner: ai_inventory
+    name: Azure OpenAI integration
+    severity: info
+    confidence: 0.9
+    false_positive_risk: low
+    false_positive_notes: >
+      Matches Azure OpenAI SDK imports, packages, client calls, and *.openai.azure.com endpoints.
+    description: Detects Azure OpenAI SDK usage, package dependencies, clients, and endpoints.
+    remediation: Confirm Azure RBAC or Key Vault is used instead of static keys.
+    data:
+      provider: azure_openai
+      imports: ["Azure.AI.OpenAI", "@azure/openai"]
+      import_names:
+        openai: ["AzureOpenAI", "AsyncAzureOpenAI"]
+      packages: ["nuget:Azure.AI.OpenAI", "npm:@azure/openai"]
+      clients:
+        - "AzureOpenAI"
+        - "AsyncAzureOpenAI"
+        - "AzureOpenAIClient"
+        - "AddAzureOpenAIChatCompletion"
+        - "AddAzureOpenAITextEmbeddingGeneration"
+      endpoint_patterns:
+        - 'https?://[A-Za-z0-9-]+\.openai\.azure\.com\b[^\s"''`]*'
+
+  - id: TW-INV-004
+    scanner: ai_inventory
+    name: AWS Bedrock integration
+    severity: info
+    confidence: 0.85
+    false_positive_risk: low
+    false_positive_notes: >
+      Matches AWS Bedrock SDKs, boto3 bedrock-runtime clients, and Bedrock model ARNs/IDs.
+    description: Detects AWS Bedrock SDK usage, boto3 bedrock clients, and Bedrock model IDs.
+    remediation: Ensure Bedrock calls use IAM roles rather than static AWS access keys.
+    data:
+      provider: aws_bedrock
+      imports:
+        - "@aws-sdk/client-bedrock"
+        - "@aws-sdk/client-bedrock-runtime"
+        - "Amazon.BedrockRuntime"
+        - "Amazon.Bedrock"
+      packages:
+        - "npm:@aws-sdk/client-bedrock"
+        - "npm:@aws-sdk/client-bedrock-runtime"
+        - "nuget:AWSSDK.BedrockRuntime"
+        - "nuget:AWSSDK.Bedrock"
+      clients: ["BedrockRuntimeClient", "BedrockClient"]
+      conditional_calls:
+        - {callee: "boto3.client", arg_contains: "bedrock"}
+        - {callee: "boto3.resource", arg_contains: "bedrock"}
+        - {callee: "client", arg_contains: "bedrock"}
+      model_patterns:
+        - '\b(?:anthropic\.claude|amazon\.titan|amazon\.nova|meta\.llama|mistral\.mistral|cohere\.command|ai21\.jamba)[\w.:-]+\b'
+
+  - id: TW-INV-005
+    scanner: ai_inventory
+    name: Ollama integration
+    severity: info
+    confidence: 0.85
+    false_positive_risk: medium
+    false_positive_notes: >
+      Generic model names like "mistral" or "phi3" are only reported when Ollama is
+      imported/called in the same file or an explicit tag (e.g. llama3.1:8b) is present.
+    description: Detects Ollama SDK usage, packages, clients, and local model references.
+    remediation: Track local model weights and verify Ollama endpoints are not exposed publicly.
+    data:
+      provider: ollama
+      imports: ["ollama", "OllamaSharp"]
+      packages: ["pypi:ollama", "npm:ollama", "nuget:OllamaSharp"]
+      clients: ["ollama.chat", "ollama.generate", "ollama.Client", "ollama.AsyncClient", "OllamaApiClient"]
+      model_requires_signal: true
+      model_patterns:
+        - '\b(llama3(?:\.\d+)?(?::[\w.-]+)?|mistral(?::[\w.-]+)?|mixtral(?::[\w.-]+)?|qwen2\.5(?::[\w.-]+)?|deepseek-r1(?::[\w.-]+)?|phi3(?:\.\d+)?(?::[\w.-]+)?|gemma2(?::[\w.-]+)?)\b'
+
+  - id: TW-INV-006
+    scanner: ai_inventory
+    name: LangChain integration
+    severity: info
+    confidence: 0.9
+    false_positive_risk: low
+    false_positive_notes: >
+      Explicit LangChain package/import/client identifiers.
+    description: Detects LangChain framework packages, imports, and runnable/chat classes.
+    remediation: Keep LangChain packages patched and review any third-party tool/agent plugins.
+    data:
+      provider: langchain
+      imports:
+        - "langchain"
+        - "langchain_core"
+        - "langchain_openai"
+        - "langchain_anthropic"
+        - "langchain_community"
+        - "@langchain/*"
+        - "langchain/*"
+      packages: ["pypi:langchain*", "npm:@langchain/*", "npm:langchain"]
+      clients:
+        - "ChatOpenAI"
+        - "ChatAnthropic"
+        - "ChatBedrock"
+        - "ChatOllama"
+        - "ChatPromptTemplate"
+        - "AgentExecutor"
+
+  - id: TW-INV-007
+    scanner: ai_inventory
+    name: Semantic Kernel integration
+    severity: info
+    confidence: 0.9
+    false_positive_risk: low
+    false_positive_notes: >
+      Matches Microsoft.SemanticKernel / semantic_kernel imports, NuGet/PyPI packages, and builders.
+    description: Detects Microsoft Semantic Kernel usage in .NET or Python repositories.
+    remediation: Review registered kernel plugins and restrict automatic function invocation scopes.
+    data:
+      provider: semantic_kernel
+      imports: ["Microsoft.SemanticKernel", "semantic_kernel"]
+      packages: ["nuget:Microsoft.SemanticKernel*", "pypi:semantic-kernel"]
+      clients:
+        - "Kernel.CreateBuilder"
+        - "KernelBuilder"
+        - "AddOpenAIChatCompletion"
+        - "AddAzureOpenAIChatCompletion"
+
+  - id: TW-INV-008
+    scanner: ai_inventory
+    name: Model Context Protocol (MCP) integration
+    severity: info
+    confidence: 0.9
+    false_positive_risk: low
+    false_positive_notes: >
+      Matches MCP SDK packages/imports and MCP server entries in mcp.json / claude_desktop_config.json.
+    description: Detects Model Context Protocol (MCP) SDK usage and configured MCP servers.
+    remediation: Pin MCP server versions, require HTTPS or local stdio, and review server permissions.
+    data:
+      provider: mcp
+      imports: ["mcp", "fastmcp", "@modelcontextprotocol/*", "ModelContextProtocol"]
+      packages: ["pypi:mcp", "pypi:fastmcp", "npm:@modelcontextprotocol/*", "nuget:ModelContextProtocol*"]
+      clients: ["FastMCP", "McpServer", "ClientSession"]
+      conditional_clients: ["Client", "Server"]
+      mcp_configs:
+        - "mcp.json"
+        - ".mcp.json"
+        - "mcp_config.json"
+        - "claude_desktop_config.json"
+        - "cline_mcp_settings.json"
+        - ".gemini/settings.json"

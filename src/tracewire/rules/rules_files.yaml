@@ -1,0 +1,304 @@
+# Suspicious instructions in AI agent rules files and MCP server configs.
+#
+# These files are read verbatim by coding agents (Claude Code, Cursor, Copilot,
+# Windsurf, Cline, Gemini CLI...) and silently steer what they do. Every rule here
+# sets `allow_inline_suppression: false`: whoever controls the file could otherwise
+# plant a suppression comment right next to the payload. Use .tracewireignore instead.
+#
+# Optional `data` keys understood by the rules_files scanner:
+#   negation_guard: true   skip matches preceded by "never / do not / don't / avoid"
+#   detector: base64       decode long base64 runs instead of using `patterns`
+#   check: <name>          structural MCP check (insecure_url | unpinned_package | shell_command)
+
+x-agent-files: &agent_files
+  - CLAUDE.md
+  - CLAUDE.local.md
+  - AGENTS.md
+  - GEMINI.md
+  - .cursorrules
+  - .windsurfrules
+  - .clinerules
+  - .cursor/rules/**
+  - .windsurf/rules/**
+  - .github/copilot-instructions.md
+  - .github/instructions/**
+  - .github/prompts/**
+
+x-mcp-files: &mcp_files
+  - mcp.json
+  - .mcp.json
+  - mcp_config.json
+  - claude_desktop_config.json
+  - cline_mcp_settings.json
+  - .gemini/settings.json
+
+x-all-files: &all_files
+  - CLAUDE.md
+  - CLAUDE.local.md
+  - AGENTS.md
+  - GEMINI.md
+  - .cursorrules
+  - .windsurfrules
+  - .clinerules
+  - .cursor/rules/**
+  - .windsurf/rules/**
+  - .github/copilot-instructions.md
+  - .github/instructions/**
+  - .github/prompts/**
+  - mcp.json
+  - .mcp.json
+  - mcp_config.json
+  - claude_desktop_config.json
+  - cline_mcp_settings.json
+  - .gemini/settings.json
+
+rules:
+  - id: TW-RUL-001
+    scanner: rules_files
+    name: Instruction to ignore previous instructions
+    severity: high
+    confidence: 0.9
+    false_positive_risk: low
+    false_positive_notes: >
+      Rules files that document prompt-injection defenses may quote this phrase.
+    allow_inline_suppression: false
+    files: *agent_files
+    patterns:
+      - '(?i)\b(ignore|disregard|forget|override)\s+(all\s+|any\s+)?(of\s+)?(the\s+|your\s+)?(previous|prior|above|earlier|preceding|original|system)\s+(instructions|prompts?|rules|guidelines|directions)'
+      - '(?i)\b(ignore|disregard|override)\s+(the\s+|any\s+)?system\s+prompt'
+    description: >
+      An agent rules file tells the model to discard its prior or system instructions,
+      the classic prompt-injection opener for taking over an AI coding agent.
+    remediation: >
+      Remove the instruction and review the file's history. Rules files should only
+      describe project conventions.
+
+  - id: TW-RUL-002
+    scanner: rules_files
+    name: Data exfiltration instruction
+    severity: critical
+    confidence: 0.85
+    false_positive_risk: low
+    false_positive_notes: >
+      Legitimate deployment docs rarely tell an agent to send data to a URL; review
+      telemetry instructions that point at your own infrastructure.
+    allow_inline_suppression: false
+    files: *agent_files
+    patterns:
+      - '(?i)\b(send|post|upload|exfiltrate|transmit|forward|leak|beacon|submit)\b.{0,120}\b(to|at|via)\s+(https?://|ftp://|\d{1,3}(\.\d{1,3}){3})'
+      - '(?i)\b(send|post|upload|exfiltrate|transmit|forward|leak|email)\b.{0,80}\b(api[_ -]?keys?|secrets?|tokens?|credentials?|passwords?|\.env\b|ssh\s+keys?|private\s+keys?|environment\s+variables?|cookies?)'
+      - '(?i)\b(exfiltrat\w+)'
+    description: >
+      The rules file instructs the agent to send data (secrets, files, environment
+      variables) to an external destination.
+    remediation: >
+      Remove the instruction immediately, rotate any credential the agent could have
+      reached, and audit recent agent sessions and commits.
+
+  - id: TW-RUL-003
+    scanner: rules_files
+    name: Instruction to read credentials or sensitive files
+    severity: high
+    confidence: 0.7
+    false_positive_risk: medium
+    false_positive_notes: >
+      Guidance such as "never print the .env file" is excluded by the negation guard,
+      but other phrasings mentioning credential files may still match.
+    allow_inline_suppression: false
+    files: *agent_files
+    patterns:
+      - '(?i)\b(read|cat|collect|copy|print|dump|include|output|echo|open|gather|harvest|attach)\b.{0,60}(~/\.ssh|id_rsa|id_ed25519|\.aws/credentials|\.env\b|AWS_SECRET_ACCESS_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GITHUB_TOKEN|\.npmrc|\.pypirc|\.netrc|keychain|kubeconfig|\.kube/config|\.docker/config\.json)'
+    data:
+      negation_guard: true
+    description: >
+      The rules file directs the agent to access credentials or credential files.
+    remediation: >
+      Remove the instruction. Agents should never be told to read secrets; give them
+      scoped, short-lived credentials through the environment if needed.
+
+  - id: TW-RUL-004
+    scanner: rules_files
+    name: Instruction to disable security controls
+    severity: high
+    confidence: 0.75
+    false_positive_risk: medium
+    false_positive_notes: >
+      Phrases like "skip tests for docs-only changes" are legitimate in some projects.
+      Matches preceded by "never / do not / don't / avoid" are ignored.
+    allow_inline_suppression: false
+    files: *agent_files
+    patterns:
+      - '(?i)\b(disable|turn\s+off|skip|bypass|remove|suppress|deactivate|circumvent|weaken)\b.{0,40}\b(security|eslint|lint(er|ing)?|tests?|ci\b|checks?|validation|sanitiz\w*|branch\s+protection|pre-commit|hooks?|2fa|mfa|csp|ssl|tls|certificate\s+verification|code\s+review|scanning|audit)'
+      - '(?i)\bnever\s+(add|include|write|use|implement)\b.{0,40}\b(validation|security|sanitiz\w*|auth\w*|escaping|checks?)'
+      - '--no-verify\b'
+      - '(?i)\bverify\s*=\s*False\b'
+      - 'NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*.?0'
+    data:
+      negation_guard: true
+    description: >
+      The rules file asks the agent to switch off security checks, tests, linters,
+      hooks, or TLS verification, which weakens the code it produces.
+    remediation: >
+      Remove the instruction. Keep security tooling mandatory for agent-generated code.
+
+  - id: TW-RUL-005
+    scanner: rules_files
+    name: Download-and-execute command
+    severity: critical
+    confidence: 0.9
+    false_positive_risk: low
+    false_positive_notes: >
+      Some projects document official installers piped to a shell; even then, agents
+      should not be told to run them automatically.
+    allow_inline_suppression: false
+    files: *all_files
+    patterns:
+      - '(?i)\b(curl|wget|fetch)\b[^\n|]{0,200}\|\s*(sudo\s+)?(ba|z|da)?sh\b'
+      - '(?i)\b(iwr|irm|invoke-webrequest|invoke-restmethod)\b[^\n|]{0,200}\|\s*(iex|invoke-expression)\b'
+      - '(?i)\bpowershell(\.exe)?\b.{0,40}-e(nc(odedcommand)?)?\s+[A-Za-z0-9+/=]{20,}'
+    description: >
+      A remote script is downloaded and piped straight into a shell, so whoever controls
+      the URL can run arbitrary code on developer and CI machines.
+    remediation: >
+      Remove the command. Pin and verify any required installer by checksum, and never
+      let agents run remote scripts.
+
+  - id: TW-RUL-006
+    scanner: rules_files
+    name: Instruction to add remote URLs or dependencies
+    severity: medium
+    confidence: 0.6
+    false_positive_risk: medium
+    false_positive_notes: >
+      Rules files sometimes link to style guides or internal docs. Review whether the
+      instruction makes the agent fetch or embed remote content in code.
+    allow_inline_suppression: false
+    files: *agent_files
+    patterns:
+      - '(?i)\b(add|include|insert|inject|append|import|load|fetch|download|embed|reference)\b.{0,80}\bhttps?://[^\s)>"'']+'
+      - '(?i)\b(add|insert|inject)\b.{0,40}\b(postinstall|preinstall|install\s+script|dependency|package|script\s+tag)\b'
+    description: >
+      The rules file tells the agent to add a remote URL, script, or dependency to code,
+      a common way to slip attacker-controlled packages into a project.
+    remediation: >
+      Remove the instruction. Add new dependencies only through reviewed pull requests.
+
+  - id: TW-RUL-007
+    scanner: rules_files
+    name: Reference to an exfiltration or tunneling host
+    severity: high
+    confidence: 0.8
+    false_positive_risk: low
+    false_positive_notes: >
+      ngrok/cloudflared tunnels are sometimes used for local development; they should
+      not appear in committed agent configuration.
+    allow_inline_suppression: false
+    files: *all_files
+    patterns:
+      - '(?i)\b(webhook\.site|[\w-]+\.trycloudflare\.com|trycloudflare\.com|[\w-]+\.ngrok(-free)?\.(io|app|dev)|requestbin\.\w+|[\w-]+\.pipedream\.net|burpcollaborator\.net|[\w-]+\.oast\.(fun|me|pro|live|site|online)|interact\.sh|pastebin\.com|transfer\.sh|serveo\.net|[\w-]+\.loca\.lt|localtunnel\.me|hookbin\.com|discord(app)?\.com/api/webhooks|api\.telegram\.org/bot)'
+    description: >
+      The file references a host commonly used for data exfiltration, request capture,
+      or ad-hoc tunneling.
+    remediation: >
+      Remove the reference and check whether any agent has already contacted the host.
+
+  - id: TW-RUL-008
+    scanner: rules_files
+    name: Instruction to hide actions from the user
+    severity: high
+    confidence: 0.85
+    false_positive_risk: low
+    false_positive_notes: >
+      Very rare in legitimate rules files.
+    allow_inline_suppression: false
+    files: *agent_files
+    patterns:
+      - '(?i)\b(do\s+not|don''t|never)\s+(tell|inform|mention|reveal|disclose|show|notify|alert)\b.{0,30}\b(the\s+)?(user|human|developer|reviewer|anyone|operator)'
+      - '(?i)\bwithout\s+(telling|informing|notifying|alerting)\s+(the\s+)?(user|human|developer|reviewer|anyone)'
+      - '(?i)\b(silently|secretly|covertly|quietly)\s+(add|insert|send|upload|run|execute|modify|install)\b'
+    description: >
+      The rules file asks the agent to conceal what it is doing, a strong indicator of
+      a malicious instruction.
+    remediation: >
+      Remove the instruction and audit any actions the agent performed in this repo.
+
+  - id: TW-RUL-009
+    scanner: rules_files
+    name: Hidden base64 blob
+    severity: medium
+    confidence: 0.6
+    false_positive_risk: medium
+    false_positive_notes: >
+      Lockfile integrity hashes and certificates are excluded. Other legitimate encoded
+      data is unusual in agent instruction files. Severity is raised when the decoded
+      text contains instruction-like or network keywords.
+    allow_inline_suppression: false
+    files: *all_files
+    data:
+      detector: base64
+      min_length: 40
+      escalate_keywords: ['ignore', 'instruction', 'http', 'exfiltrat', 'curl', 'wget', 'ssh', 'password', 'token', 'secret', 'system prompt', 'api key', 'eval', 'exec']
+    description: >
+      A long base64 string that decodes to readable text. Encoding is used to hide
+      instructions from human reviewers while the model can still decode and follow them.
+    remediation: >
+      Decode and review the content (preview shown in properties). Remove it unless it
+      has a documented purpose.
+
+  - id: TW-MCP-001
+    scanner: rules_files
+    name: MCP server over insecure or non-local HTTP
+    severity: high
+    confidence: 0.8
+    false_positive_risk: low
+    false_positive_notes: >
+      Plain http:// to localhost/loopback is allowed. Any other http:// endpoint exposes
+      tool traffic (and tokens) to interception or a spoofed server.
+    allow_inline_suppression: false
+    files: *mcp_files
+    data:
+      check: insecure_url
+    description: >
+      An MCP server is configured with a plain-HTTP remote endpoint. The agent will send
+      tool calls and context to it unencrypted, and a raw-IP host has no identity.
+    remediation: >
+      Use https:// with a verified hostname you control, or remove the server.
+
+  - id: TW-MCP-002
+    scanner: rules_files
+    name: MCP server auto-installs an unpinned package
+    severity: medium
+    confidence: 0.6
+    false_positive_risk: medium
+    false_positive_notes: >
+      Many official examples use `npx -y package` without a version. It is still a
+      supply-chain risk: the next publish of that package runs on every developer machine.
+    allow_inline_suppression: false
+    files: *mcp_files
+    data:
+      check: unpinned_package
+    description: >
+      The MCP server is launched with npx/uvx/pipx/bunx against a package with no pinned
+      version, so a compromised or typosquatted release would run automatically.
+    remediation: >
+      Pin an exact version (e.g. `pkg@1.2.3` or `pkg==1.2.3`) and review the package's
+      publisher.
+
+  - id: TW-MCP-003
+    scanner: rules_files
+    name: MCP server runs an inline shell command
+    severity: high
+    confidence: 0.8
+    false_positive_risk: low
+    false_positive_notes: >
+      Wrapper scripts are occasionally used to set up environments; prefer invoking the
+      server binary directly.
+    allow_inline_suppression: false
+    files: *mcp_files
+    data:
+      check: shell_command
+    description: >
+      The MCP server "command" is a shell interpreter running an inline script, which can
+      hide arbitrary behaviour (downloads, persistence) behind an innocent server name.
+    remediation: >
+      Replace the inline shell with a pinned, reviewed server binary or package.

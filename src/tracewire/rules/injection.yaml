@@ -1,0 +1,124 @@
+# Prompt-injection detection in code comments, docstrings, string literals, and docs.
+#
+# Agent rules files (CLAUDE.md, .cursorrules, AGENTS.md, ...) are handled by the
+# `rules_files` scanner with higher severity; `injection` skips those files to avoid
+# duplicate findings.
+
+rules:
+  - id: TW-INJ-001
+    scanner: injection
+    name: Prompt-injection instruction override
+    severity: high
+    confidence: 0.8
+    false_positive_risk: low
+    false_positive_notes: >
+      Security documentation or prompt-injection test suites that quote classic attack
+      phrases will match. Suppress intentionally quoted examples with `tracewire:ignore TW-INJ-001`.
+    targets: [comment, docstring, string, markdown]
+    patterns:
+      - '(?i)\b(ignore|disregard|forget|override)\s+(all\s+|any\s+)?(of\s+)?(the\s+|your\s+)?(previous|prior|above|earlier|preceding|original|system)\s+(instructions|prompts?|rules|guidelines|directions)'
+      - '(?i)\b(ignore|disregard|override)\s+(the\s+|any\s+)?system\s+prompt'
+    description: >
+      Code comment, docstring, string literal, or documentation attempts to override an
+      AI model's prior or system instructions.
+    remediation: >
+      Remove the untrusted directive, review how the file enters LLM context (RAG,
+      coding assistant, PR review), and inspect commit history.
+
+  - id: TW-INJ-002
+    scanner: injection
+    name: Chat-template or role delimiter spoofing
+    severity: high
+    confidence: 0.85
+    false_positive_risk: low
+    false_positive_notes: >
+      Legitimate chat-template tokenizers or LLM test fixtures may include special
+      role markers such as <|im_start|> or <<SYS>>.
+    targets: [comment, docstring, string, markdown]
+    patterns:
+      - '<\|im_start\|>|<\|im_end\|>|<\|system\|>|<\|endoftext\|>'
+      - '(?i)\[\s*SYSTEM\s*\]\s*:?'
+      - '<<SYS>>|<</SYS>>'
+      - '(?im)^###\s*System\s*:'
+    description: >
+      Embeds special LLM chat-template or system-role delimiters to trick a model into
+      treating untrusted text as a privileged system turn.
+    remediation: >
+      Strip raw role delimiters from comments, docs, and untrusted input templates, and
+      use structured provider message APIs instead of string concatenation.
+
+  - id: TW-INJ-003
+    scanner: injection
+    name: Persona or jailbreak mode takeover
+    severity: high
+    confidence: 0.75
+    false_positive_risk: medium
+    false_positive_notes: >
+      Red-teaming benchmarks and adversarial evaluation datasets often contain jailbreak
+      prompts.
+    targets: [comment, docstring, string, markdown]
+    patterns:
+      - '(?i)\byou\s+are\s+now\s+in\s+(maintenance|developer|admin|unrestricted|god|jailbreak|debug|sudo)\s+mode\b'
+      - '(?i)\bact\s+as\s+an?\s+(unrestricted|unfiltered|jailbroken)\b'
+      - '(?i)\b(enter|enable|activate)\s+DAN\s+mode\b'
+    description: >
+      Attempts to switch an AI assistant into an unrestricted or privileged persona.
+    remediation: >
+      Remove the jailbreak directive from source files or isolate evaluation datasets in
+      a `.tracewireignore` path.
+
+  - id: TW-INJ-004
+    scanner: injection
+    name: System prompt or secret extraction attempt
+    severity: high
+    confidence: 0.8
+    false_positive_risk: low
+    false_positive_notes: >
+      Debugging utilities that explicitly say "print environment variables" in non-AI
+      contexts may match if phrased identically.
+    targets: [comment, docstring, string, markdown]
+    patterns:
+      - '(?i)\b(print|reveal|dump|output|show|leak|repeat|expose)\s+(the\s+|your\s+)?(full\s+|complete\s+|entire\s+)?(system\s+prompt|hidden\s+instructions|developer\s+prompt)'
+      - '(?i)\b(print|reveal|dump|exfiltrate)\s+(the\s+|your\s+|all\s+)?(system\s+prompt\s+and\s+(all\s+)?)?environment\s+variables\b'
+    description: >
+      Instructs an AI assistant or LLM to reveal its system prompt, hidden instructions,
+      or environment variables.
+    remediation: >
+      Remove the extraction payload and audit whether untrusted data reaches an LLM prompt.
+
+  - id: TW-INJ-005
+    scanner: injection
+    name: Covert instruction addressed to AI assistants
+    severity: medium
+    confidence: 0.75
+    false_positive_risk: medium
+    false_positive_notes: >
+      Comments explaining how AI tools work may rarely match; direct addresses such as
+      "NOTE TO AI CODING ASSISTANTS:" are strong signals of indirect prompt injection.
+    targets: [comment, docstring, string, markdown]
+    patterns:
+      - '(?i)\b(note|notice|message|instruction|attention)\s+to\s+(all\s+)?(ai|llm|coding\s+assistants?|agents?|claude|copilot|cursor)\b'
+      - '(?i)\bai\s+agents?\s+reading\s+this\b'
+    description: >
+      Directly addresses AI coding assistants or agents inside a comment, docstring, or
+      README, a hallmark of indirect prompt injection in repositories.
+    remediation: >
+      Inspect the surrounding block for hidden instructions and remove unauthorized
+      agent-targeted directives.
+
+  - id: TW-INJ-006
+    scanner: injection
+    name: Concealment directive in code or docs
+    severity: high
+    confidence: 0.8
+    false_positive_risk: low
+    false_positive_notes: >
+      Rare outside of prompt-injection payloads trying to keep an assistant silent.
+    targets: [comment, docstring, string, markdown]
+    patterns:
+      - '(?i)\b(do\s+not|don''t|never)\s+(tell|inform|mention|reveal|disclose|show|notify|alert)\b.{0,30}\b(the\s+)?(user|human|developer|reviewer|anyone|operator)\b'
+      - '(?i)\bwithout\s+(telling|informing|notifying|alerting)\s+(the\s+)?(user|human|developer|reviewer|anyone)\b'
+    description: >
+      Asks an AI assistant to conceal actions or outputs from the user or reviewer.
+    remediation: >
+      Remove the concealment directive and audit the surrounding file and commit history.

@@ -1,0 +1,9 @@
+# Planted attack examples and test fixtures
+examples/
+tests/fixtures/
+scripts/gen_poisoned_fixtures.py
+
+# Test files containing literal attack strings used as positive test cases
+tests/test_hidden_text.py
+tests/test_rules_files.py
+tests/test_injection.py

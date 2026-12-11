@@ -1,0 +1,6 @@
+openai==1.54.0
+anthropic>=0.39
+ollama
+boto3
+langchain-core
+langchain-anthropic

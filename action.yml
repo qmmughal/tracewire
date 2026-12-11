@@ -1,0 +1,98 @@
+name: tracewire
+description: Local-first scanner for AI integrations (AI-BOM) and AI-specific supply-chain attacks.
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  path:
+    description: Path inside the workspace to scan.
+    required: false
+    default: "."
+  format:
+    description: Output format (json, sarif, cyclonedx, html).
+    required: false
+    default: "sarif"
+  output:
+    description: Output report file path.
+    required: false
+    default: "tracewire-results.sarif"
+  fail-on:
+    description: Fail threshold (low, medium, high, critical, none).
+    required: false
+    default: "high"
+  rules-dir:
+    description: Optional directory of extra YAML rule files.
+    required: false
+    default: ""
+  max-file-size:
+    description: Optional maximum file size in bytes.
+    required: false
+    default: ""
+  python-version:
+    description: Python version to use when running tracewire.
+    required: false
+    default: "3.12"
+  tracewire-version:
+    description: Optional PyPI version of tracewire to install (defaults to this action's bundled source).
+    required: false
+    default: ""
+
+outputs:
+  report-path:
+    description: Path to the generated report file.
+    value: ${{ steps.run-tracewire.outputs.report-path }}
+  exit-code:
+    description: Exit code returned by tracewire scan.
+    value: ${{ steps.run-tracewire.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install tracewire
+      shell: bash
+      env:
+        TW_VERSION: ${{ inputs.tracewire-version }}
+        TW_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        if [ -n "$TW_VERSION" ]; then
+          python -m pip install --no-cache-dir "tracewire==${TW_VERSION}"
+        else
+          python -m pip install --no-cache-dir "$TW_ACTION_PATH"
+        fi
+
+    - name: Run tracewire scan
+      id: run-tracewire
+      shell: bash
+      env:
+        TW_PATH: ${{ inputs.path }}
+        TW_FORMAT: ${{ inputs.format }}
+        TW_OUTPUT: ${{ inputs.output }}
+        TW_FAIL_ON: ${{ inputs.fail-on }}
+        TW_RULES_DIR: ${{ inputs.rules-dir }}
+        TW_MAX_FILE_SIZE: ${{ inputs.max-file-size }}
+      run: |
+        args=(scan "$TW_PATH" --format "$TW_FORMAT" --output "$TW_OUTPUT")
+        if [ -n "$TW_FAIL_ON" ]; then
+          args+=(--fail-on "$TW_FAIL_ON")
+        fi
+        if [ -n "$TW_RULES_DIR" ]; then
+          args+=(--rules-dir "$TW_RULES_DIR")
+        fi
+        if [ -n "$TW_MAX_FILE_SIZE" ]; then
+          args+=(--max-file-size "$TW_MAX_FILE_SIZE")
+        fi
+
+        set +e
+        tracewire "${args[@]}"
+        rc=$?
+        set -e
+
+        echo "report-path=$TW_OUTPUT" >> "$GITHUB_OUTPUT"
+        echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+        exit "$rc"

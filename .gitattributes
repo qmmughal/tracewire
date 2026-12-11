@@ -1,0 +1,2 @@
+examples/poisoned-repo/** linguist-vendored eol=lf
+tests/fixtures/** linguist-vendored eol=lf

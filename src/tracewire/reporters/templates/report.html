@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>tracewire Report — ${root_name}</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --critical: #f85149;
+      --high: #f0883e;
+      --medium: #d29922;
+      --low: #58a6ff;
+      --info: #3fb950;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 0.75rem; font-size: 1.15rem; }
+    .meta { color: var(--muted); font-size: 0.9rem; }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin: 1rem 0;
+    }
+    .badge {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.5rem 0.9rem;
+      min-width: 110px;
+    }
+    .badge .label { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); }
+    .badge .value { font-size: 1.3rem; font-weight: 700; }
+    .sev-critical { color: var(--critical); }
+    .sev-high { color: var(--high); }
+    .sev-medium { color: var(--medium); }
+    .sev-low { color: var(--low); }
+    .sev-info { color: var(--info); }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    select, input {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.45rem 0.7rem;
+      font-size: 0.9rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      font-size: 0.9rem;
+    }
+    th, td {
+      padding: 0.6rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #1c2128; color: var(--muted); font-weight: 600; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+    .pill {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.6rem 0.75rem;
+      overflow-x: auto;
+      font-size: 0.85rem;
+      margin: 0.5rem 0;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .small { font-size: 0.85rem; color: var(--muted); }
+    .empty { color: var(--muted); font-style: italic; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>tracewire Security &amp; AI-BOM Report</h1>
+    <div class="meta">
+      Target: <code>${root_path}</code> &bull;
+      Generated: ${timestamp} &bull;
+      tracewire v${version} &bull;
+      Files scanned: ${files_scanned} &bull;
+      Suppressed: ${suppressed}
+    </div>
+  </header>
+
+  <section class="badges">
+    <div class="badge"><div class="label">Critical</div><div class="value sev-critical">${count_critical}</div></div>
+    <div class="badge"><div class="label">High</div><div class="value sev-high">${count_high}</div></div>
+    <div class="badge"><div class="label">Medium</div><div class="value sev-medium">${count_medium}</div></div>
+    <div class="badge"><div class="label">Low</div><div class="value sev-low">${count_low}</div></div>
+    <div class="badge"><div class="label">AI-BOM Items</div><div class="value sev-info">${count_info}</div></div>
+  </section>
+
+  <h2>Security Findings</h2>
+  <div class="controls">
+    <select id="sevFilter" aria-label="Filter by severity">
+      <option value="">All severities</option>
+      <option value="critical">Critical</option>
+      <option value="high">High</option>
+      <option value="medium">Medium</option>
+      <option value="low">Low</option>
+    </select>
+    <select id="scannerFilter" aria-label="Filter by scanner">
+      <option value="">All scanners</option>
+      ${scanner_options}
+    </select>
+    <input id="textFilter" type="search" placeholder="Search file, rule, or snippet..." aria-label="Search findings" />
+  </div>
+  <div id="findingsList">${findings_html}</div>
+
+  <h2>AI Bill of Materials (AI-BOM)</h2>
+  ${inventory_html}
+
+  <script>
+    (function () {
+      var sev = document.getElementById("sevFilter");
+      var scn = document.getElementById("scannerFilter");
+      var txt = document.getElementById("textFilter");
+      var cards = document.querySelectorAll(".finding-card");
+      function applyFilters() {
+        var s = sev.value;
+        var c = scn.value;
+        var q = txt.value.toLowerCase();
+        for (var i = 0; i < cards.length; i++) {
+          var card = cards[i];
+          var ok = (!s || card.dataset.severity === s) &&
+                   (!c || card.dataset.scanner === c) &&
+                   (!q || card.textContent.toLowerCase().indexOf(q) !== -1);
+          card.style.display = ok ? "" : "none";
+        }
+      }
+      sev.addEventListener("change", applyFilters);
+      scn.addEventListener("change", applyFilters);
+      txt.addEventListener("input", applyFilters);
+    })();
+  </script>
+</body>
+</html>

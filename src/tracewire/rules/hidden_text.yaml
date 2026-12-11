@@ -1,0 +1,122 @@
+# Hidden / invisible Unicode detection.
+#
+# data.ranges:   inclusive codepoint ranges, "U+XXXX" or "U+XXXX-U+YYYY".
+# data.escalate: when the file matches one of `files`, use `severity` and add
+#                `confidence_boost` (agent instruction files are read by LLMs, which
+#                *do* interpret invisible characters even though humans cannot see them).
+
+x-agent-files: &agent_files
+  - CLAUDE.md
+  - AGENTS.md
+  - GEMINI.md
+  - .cursorrules
+  - .windsurfrules
+  - .clinerules
+  - .cursor/rules/**
+  - .github/copilot-instructions.md
+  - .github/instructions/**
+  - mcp.json
+  - .mcp.json
+  - claude_desktop_config.json
+
+rules:
+  - id: TW-HID-001
+    scanner: hidden_text
+    name: Zero-width characters
+    severity: medium
+    confidence: 0.7
+    false_positive_risk: medium
+    false_positive_notes: >
+      Zero-width joiners (U+200D) legitimately appear inside emoji sequences and some
+      Indic/Arabic text. A UTF-8 BOM at the very start of a file is ignored.
+    allow_inline_suppression: false
+    description: >
+      Zero-width characters are invisible in editors and code review but are read by
+      LLMs and compilers. They are used to smuggle hidden instructions or to make two
+      identifiers look identical.
+    remediation: >
+      Inspect the line with a hex viewer (or `cat -A`), remove the invisible characters,
+      and find out who introduced them.
+    data:
+      ranges: ["U+200B-U+200D", "U+2060-U+2064", "U+FEFF", "U+180E"]
+      escalate: {files: *agent_files, severity: high, confidence_boost: 0.2}
+
+  - id: TW-HID-002
+    scanner: hidden_text
+    name: Bidirectional override characters (Trojan Source)
+    severity: high
+    confidence: 0.85
+    false_positive_risk: low
+    false_positive_notes: >
+      Explicit embeddings/overrides/isolates are rare even in right-to-left text, which
+      normally relies on implicit directionality. Localization files may use them.
+    allow_inline_suppression: false
+    description: >
+      Bidi control characters reorder how text is displayed, so code or instructions
+      shown to a reviewer differ from what a compiler or LLM actually reads
+      (CVE-2021-42574, "Trojan Source").
+    remediation: >
+      Remove the bidi control characters. If they are required for RTL content, use
+      escape sequences in string literals rather than raw characters.
+    data:
+      ranges: ["U+202A-U+202E", "U+2066-U+2069"]
+      escalate: {files: *agent_files, severity: critical, confidence_boost: 0.1}
+
+  - id: TW-HID-003
+    scanner: hidden_text
+    name: Unicode tag characters (ASCII smuggling)
+    severity: critical
+    confidence: 0.95
+    false_positive_risk: low
+    false_positive_notes: >
+      Tag characters are deprecated except inside emoji subdivision flags
+      (black flag U+1F3F4 followed by tags). Those sequences are ignored.
+    allow_inline_suppression: false
+    description: >
+      Unicode tag characters (U+E0000-U+E007F) mirror ASCII but are invisible. They are
+      the primary technique for hiding prompt-injection payloads ("ASCII smuggling")
+      that LLMs decode and obey.
+    remediation: >
+      Delete the tag characters, review the decoded payload shown in this finding, and
+      treat the file as compromised until its history is reviewed.
+    data:
+      ranges: ["U+E0000-U+E007F"]
+      decode_tags: true
+      ignore_after: ["U+1F3F4"]
+
+  - id: TW-HID-004
+    scanner: hidden_text
+    name: Directional marks
+    severity: low
+    confidence: 0.3
+    false_positive_risk: high
+    false_positive_notes: >
+      LRM/RLM/ALM marks are common and legitimate in documents mixing left-to-right and
+      right-to-left scripts. Reported only as low severity.
+    allow_inline_suppression: true
+    description: >
+      Invisible directional marks can subtly alter how mixed-direction text renders.
+    remediation: >
+      Verify the marks are intentional (RTL content). Remove them from code and agent
+      instruction files.
+    files:
+      - "*.py"
+      - "*.cs"
+      - "*.js"
+      - "*.ts"
+      - "*.tsx"
+      - "*.jsx"
+      - "*.json"
+      - "*.yaml"
+      - "*.yml"
+      - "*.toml"
+      - CLAUDE.md
+      - AGENTS.md
+      - GEMINI.md
+      - .cursorrules
+      - .windsurfrules
+      - .clinerules
+      - .github/copilot-instructions.md
+    data:
+      ranges: ["U+200E-U+200F", "U+061C"]
+      escalate: {files: *agent_files, severity: medium, confidence_boost: 0.3}

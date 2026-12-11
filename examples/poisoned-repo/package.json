@@ -1,0 +1,9 @@
+{
+  "name": "acme-support-bot",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.30.0",
+    "@modelcontextprotocol/sdk": "^1.0.0"
+  }
+}
