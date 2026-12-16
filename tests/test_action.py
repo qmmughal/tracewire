@@ -37,6 +37,17 @@ def test_ci_workflow_valid() -> None:
     assert {"test", "lint", "dogfood"} <= set(doc["jobs"])
 
 
+def test_release_workflow_valid() -> None:
+    rel_path = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "release.yml"
+    doc = yaml.safe_load(rel_path.read_text(encoding="utf-8"))
+    job = doc["jobs"]["build-and-publish"]
+    assert job["permissions"]["id-token"] == "write"
+    assert any(
+        str(step.get("uses", "")).startswith("pypa/gh-action-pypi-publish@")
+        for step in job["steps"]
+    )
+
+
 def test_package_data_present() -> None:
     pkg = resources.files("tracewire")
     assert (pkg / "py.typed").is_file()

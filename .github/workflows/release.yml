@@ -1,0 +1,37 @@
+name: Release to PyPI
+
+on:
+  workflow_dispatch:
+  # Uncomment after configuring PyPI Trusted Publishing for qmmughal/tracewire:
+  # release:
+  #   types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-publish:
+    name: Build & Publish to PyPI
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/tracewire
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+      - name: Publish package to PyPI via OIDC Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@v1.14.3

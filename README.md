@@ -32,9 +32,13 @@ Your source code, prompts, internal endpoints, and accidental credentials never 
 
 Requires Python 3.11+.
 
+Install directly from GitHub:
+
 ```bash
-pip install tracewire
+pip install "git+https://github.com/qmmughal/tracewire.git@v0.1.0"
 ```
+
+Once published to PyPI (via [release.yml](.github/workflows/release.yml)), `pip install tracewire` will also work.
 
 For local development from source:
 
@@ -180,7 +184,7 @@ jobs:
   tracewire:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Run tracewire
         uses: qmmughal/tracewire@v0.1.0

@@ -17,8 +17,8 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install package and dev dependencies
@@ -33,7 +33,7 @@ jobs:
           fi
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-report-py${{ matrix.python-version }}
           path: reports/
@@ -42,8 +42,8 @@ jobs:
     name: Lint, Type Check, and Wheel
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install package and dev dependencies
@@ -81,7 +81,7 @@ jobs:
     name: Dogfood Composite Action
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Scan own repository (must pass)
         uses: ./
         with:
@@ -91,7 +91,7 @@ jobs:
           fail-on: "low"
       - name: Upload dogfood SARIF report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dogfood-sarif
           path: tracewire-results.sarif
